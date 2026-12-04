@@ -4,8 +4,12 @@
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/Shorthand.UmbracoHelpers/Shorthand.UmbracoHelpers.csproj" />
+    <Project Path="src/Shorthand.UmbracoHelpers.Analyzers/Shorthand.UmbracoHelpers.Analyzers.csproj" />
+    <Project Path="src/Shorthand.UmbracoHelpers.CodeFixes/Shorthand.UmbracoHelpers.CodeFixes.csproj" />
   </Folder>
   <Folder Name="/test/">
+    <Project Path="test/Shorthand.UmbracoHelpers.Analyzers.Tests/Shorthand.UmbracoHelpers.Analyzers.Tests.csproj" />
+    <Project Path="test/Shorthand.UmbracoHelpers.CodeFixes.Tests/Shorthand.UmbracoHelpers.CodeFixes.Tests.csproj" />
     <Project Path="test/Shorthand.UmbracoHelpers.Tests/Shorthand.UmbracoHelpers.Tests.csproj" />
     <Project Path="test/Shorthand.UmbracoHelpers.TestHelpers/Shorthand.UmbracoHelpers.TestHelpers.csproj" />
   </Folder>

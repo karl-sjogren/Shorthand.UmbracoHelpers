@@ -5,6 +5,9 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\src\Shorthand.UmbracoHelpers\Shorthand.UmbracoHelpers.csproj" />
+    <ProjectReference Include="..\..\..\..\src\Shorthand.UmbracoHelpers.Analyzers\Shorthand.UmbracoHelpers.Analyzers.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
     <Compile Include="..\Probe.cs.txt" />
   </ItemGroup>
   <Import Project="..\..\..\..\src\Shorthand.UmbracoHelpers\buildTransitive\Shorthand.UmbracoHelpers.targets" />

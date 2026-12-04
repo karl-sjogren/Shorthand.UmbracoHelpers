@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <!-- Referenced so the Umbraco assemblies are available to compile test sources against. -->
+    <ProjectReference Include="..\..\src\Shorthand.UmbracoHelpers\Shorthand.UmbracoHelpers.csproj" />
+    <ProjectReference Include="..\..\src\Shorthand.UmbracoHelpers.Analyzers\Shorthand.UmbracoHelpers.Analyzers.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Analyzer.Testing" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp.Workspaces" />
+  </ItemGroup>
+</Project>

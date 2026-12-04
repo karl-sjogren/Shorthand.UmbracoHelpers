@@ -4,7 +4,7 @@ using System.Xml.Linq;
 
 namespace Shorthand.UmbracoHelpers.Tests;
 
-public class BannedSymbolsBuildTests {
+public class AnalyzerBuildTests {
 #if UMBRACO_17
     private const string _umbracoMajor = "17";
 #elif UMBRACO_18
@@ -14,7 +14,7 @@ public class BannedSymbolsBuildTests {
 #endif
 
     [Fact]
-    public async Task ImportedTargetsEnforceBansUnlessDisabledAsync() {
+    public async Task AnalyzerReportsUsageUnlessDisabledAsync() {
         // Arrange
         var project = Path.GetFullPath(Path.Combine(
             AppContext.BaseDirectory, "..", "..", "..", "BuildFixtures", "Direct", "Direct.csproj"));
@@ -25,14 +25,14 @@ public class BannedSymbolsBuildTests {
         var reenabled = await BuildAsync(project, disabled: false);
 
         // Assert
-        AssertBans(enabled);
+        AssertReported(enabled);
         disabled.ExitCode.ShouldBe(0, disabled.Output);
-        disabled.Output.ShouldNotContain("RS0030");
-        AssertBans(reenabled);
+        disabled.Output.ShouldNotContain("SUH0001");
+        AssertReported(reenabled);
     }
 
     [Fact]
-    public async Task PackageContainsTransitiveBuildAssetsAsync() {
+    public async Task PackageContainsAnalyzersAndBuildAssetsAsync() {
         // Arrange
         var project = Path.GetFullPath(Path.Combine(
             AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src",
@@ -53,7 +53,9 @@ public class BannedSymbolsBuildTests {
             using var stream = File.OpenRead(Path.Combine(outputDirectory, $"Shorthand.UmbracoHelpers.{packageVersion}.nupkg"));
             using var archive = new ZipArchive(stream);
             archive.GetEntry("buildTransitive/Shorthand.UmbracoHelpers.targets").ShouldNotBeNull();
-            archive.GetEntry("buildTransitive/BannedSymbols.Shorthand.UmbracoHelpers.txt").ShouldNotBeNull();
+            archive.GetEntry("buildTransitive/BannedSymbols.Shorthand.UmbracoHelpers.txt").ShouldBeNull();
+            archive.GetEntry("analyzers/dotnet/cs/Shorthand.UmbracoHelpers.Analyzers.dll").ShouldNotBeNull();
+            archive.GetEntry("analyzers/dotnet/cs/Shorthand.UmbracoHelpers.CodeFixes.dll").ShouldNotBeNull();
             var nuspec = archive.GetEntry("Shorthand.UmbracoHelpers.nuspec").ShouldNotBeNull();
             await using var nuspecStream = await nuspec.OpenAsync(TestCancellationToken);
             var document = await XDocument.LoadAsync(nuspecStream, LoadOptions.None, TestCancellationToken);
@@ -76,6 +78,7 @@ public class BannedSymbolsBuildTests {
             var matchingVersion = _umbracoMajor == "19" ? "19.0.0-rc1" : $"{_umbracoMajor}.0.0";
             var matching = await RestoreConsumerAsync(outputDirectory, packageVersion, matchingVersion, targetFramework);
             matching.ExitCode.ShouldBe(0, matching.Output);
+            matching.Output.ShouldContain("SUH0001");
             var otherVersion = _umbracoMajor == "17" ? "18.0.0" : "17.0.0";
             var mismatched = await RestoreConsumerAsync(outputDirectory, packageVersion, otherVersion, targetFramework);
             mismatched.ExitCode.ShouldNotBe(0, mismatched.Output);
@@ -87,9 +90,9 @@ public class BannedSymbolsBuildTests {
         }
     }
 
-    private static void AssertBans((int ExitCode, string Output) result) {
+    private static void AssertReported((int ExitCode, string Output) result) {
         result.ExitCode.ShouldNotBe(0);
-        result.Output.ShouldContain("RS0030");
+        result.Output.ShouldContain("SUH0001");
         result.Output.ShouldContain("FriendlyImageCropperTemplateExtensions");
         result.Output.ShouldContain("FriendlyPublishedContentExtensions");
         result.Output.ShouldContain("FriendlyPublishedElementExtensions");
@@ -106,7 +109,7 @@ public class BannedSymbolsBuildTests {
               <PropertyGroup>
                 <TargetFramework>{targetFramework}</TargetFramework>
                 <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-                <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
+                <WarningsNotAsErrors>NU1901;NU1902;NU1903;NU1904;SUH0001</WarningsNotAsErrors>
               </PropertyGroup>
               <ItemGroup>
                 <PackageReference Include="Shorthand.UmbracoHelpers" Version="{packageVersion}" />
@@ -116,7 +119,17 @@ public class BannedSymbolsBuildTests {
             """, TestCancellationToken);
         await File.WriteAllTextAsync(
             Path.Combine(directory, "Consumer.cs"),
-            "using Shorthand.UmbracoHelpers; public class Consumer { public IFriendlyPublishedContentHelper Helper { get; set; } }",
+            """
+            using Shorthand.UmbracoHelpers;
+            using Umbraco.Cms.Core.Models.PublishedContent;
+            using Umbraco.Extensions;
+
+            public class Consumer {
+                public IFriendlyPublishedContentHelper Helper { get; set; }
+
+                public string Use(IPublishedContent content) => content.Url();
+            }
+            """,
             TestCancellationToken);
         var config = Path.Combine(directory, "NuGet.Config");
         await File.WriteAllTextAsync(config, $"""

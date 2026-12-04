@@ -5,13 +5,11 @@ using Umbraco.Extensions;
 namespace Shorthand.UmbracoHelpers.Tests;
 
 public class FriendlyExtensionCompatibilityTests {
-#pragma warning disable RS0030 // These tests must inspect the APIs that the helpers replace.
     [Theory]
     [InlineData(typeof(IFriendlyImageCropperTemplateHelper), typeof(FriendlyImageCropperTemplateExtensions))]
     [InlineData(typeof(IFriendlyPublishedContentHelper), typeof(FriendlyPublishedContentExtensions))]
     [InlineData(typeof(IFriendlyPublishedElementHelper), typeof(FriendlyPublishedElementExtensions))]
     [InlineData(typeof(IFriendlyUrlHelper), typeof(FriendlyUrlHelperExtensions))]
-#pragma warning restore RS0030
     public void InterfaceMatchesExtensionMethods(Type helperType, Type extensionType) {
         var helperMethods = helperType.GetMethods().Select(DescribeMethod).ToHashSet(StringComparer.Ordinal);
         var extensionMethods = extensionType.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)

@@ -23,17 +23,16 @@ their implementations:
 - `IFriendlyImageCropperTemplateHelper` for generating image crop URLs.
 - `IFriendlyUrlHelper` for generating surface-controller action URLs.
 
-The project also includes a Banned API Analyzer configuration that flags
-direct calls to the corresponding Umbraco extension classes, steering code
-toward these helper interfaces.
+The package also includes an analyzer, with a code fix, that flags direct
+calls to the matching Umbraco extension classes and rewrites them to use these
+helper interfaces.
 
 ## Why use the helpers?
 
 Umbraco's friendly APIs are static extension methods. Injecting the helper
 interfaces makes the dependency explicit and lets application code substitute
 a fake or mock in unit tests, instead of relying on static calls. The analyzer
-helps keep new code consistent and makes these dependencies easier to replace
-and test.
+and its code fix keep new code consistent without extra typing.
 
 ## Installation and use
 
@@ -82,46 +81,56 @@ interfaces document the underlying Umbraco API with `inheritdoc` references.
 The 19 preview omits `SearchChildren` and `SearchDescendants`, which are not
 present in Umbraco 19.0.0-rc1.
 
-## BannedApiAnalyzer
+## Analyzer and code fix
 
-The repository uses `Microsoft.CodeAnalysis.BannedApiAnalyzers` to report
-banned API use as diagnostic `RS0030`. The project-level
-`src/BannedSymbols.txt` bans a few general APIs, while the package's transitive
-MSBuild targets add Umbraco's friendly extension classes to the banned list
-for projects that consume the package.
-
-See the BannedApiAnalyzers package on NuGet:
-<https://www.nuget.org/packages/Microsoft.CodeAnalysis.BannedApiAnalyzers>
-
-To enable the analyzer in your application, reference the analyzer package.
-The helper package supplies its Umbraco-specific banned-symbol list and build
-targets:
-
-```xml
-<ItemGroup>
-  <PackageReference
-    Include="Microsoft.CodeAnalysis.BannedApiAnalyzers"
-    Version="5.6.0"
-    PrivateAssets="all" />
-</ItemGroup>
-```
-
-When the analyzer is active, these Umbraco extension classes produce
-`RS0030`:
+The package includes an analyzer that reports `SUH0001` for any call to these
+Umbraco extension classes:
 
 - `FriendlyPublishedContentExtensions`
 - `FriendlyPublishedElementExtensions`
 - `FriendlyImageCropperTemplateExtensions`
 - `FriendlyUrlHelperExtensions`
 
-Inject and use the matching `I...Helper` interface instead.
+Its code fix rewrites a call such as `content.Url()` to
+`_friendlyPublishedContentHelper.Url(content)`, and injects the helper into
+the containing class if it isn't already there:
 
-The package's Umbraco-specific bans can be disabled for a build by setting
-the MSBuild property `DisableShorthandUmbracoHelpersBannedSymbols` to `true`:
+```csharp
+// Before
+public class ArticleService {
+    public string GetUrl(IPublishedContent article) => article.Url();
+}
+
+// After
+public class ArticleService {
+    private readonly IFriendlyPublishedContentHelper _friendlyPublishedContentHelper;
+
+    public ArticleService(IFriendlyPublishedContentHelper friendlyPublishedContentHelper) {
+        _friendlyPublishedContentHelper = friendlyPublishedContentHelper;
+    }
+
+    public string GetUrl(IPublishedContent article) =>
+        _friendlyPublishedContentHelper.Url(article);
+}
+```
+
+See the [analyzer documentation](https://github.com/karl-sjogren/Shorthand.UmbracoHelpers/blob/develop/docs/analyzers/README.md) for details,
+including when the fix is not offered.
+
+To turn the analyzer off for a build, set the MSBuild property
+`DisableShorthandUmbracoHelpersBannedSymbols` to `true`:
 
 ```shell
 dotnet build -p:DisableShorthandUmbracoHelpersBannedSymbols=true
 ```
+
+Or change its severity in `.editorconfig` with
+`dotnet_diagnostic.SUH0001.severity = none`.
+
+Earlier versions reported these calls as `RS0030` through
+`Microsoft.CodeAnalysis.BannedApiAnalyzers`. The package no longer adds those
+banned symbols, so you no longer need to reference BannedApiAnalyzers for this.
+Update any `RS0030` suppressions to `SUH0001`.
 
 ## Development
 
