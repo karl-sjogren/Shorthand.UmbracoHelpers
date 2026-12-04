@@ -12,6 +12,7 @@ on:
     tags:
       - '17.*'
       - '18.*'
+      - '19.*'
     paths-ignore:
       - 'README.md'
       - 'docs/*'
@@ -169,7 +170,8 @@ jobs:
       shell: bash
       run: |
         tag="${GITHUB_REF_NAME}"
-        if [[ ! "$tag" =~ ^(17|18)\.[0-9]+\.[0-9]+$ ]]; then
+        # Major must be a supported Umbraco variant; an optional prerelease suffix (e.g. 19.0.0-rc3) is allowed.
+        if [[ ! "$tag" =~ ^(17|18|19)\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
           echo "Invalid release tag: $tag" >&2
           exit 1
         fi
@@ -177,6 +179,11 @@ jobs:
         git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD
         echo "major=${tag%%.*}" >> "$GITHUB_OUTPUT"
         echo "version=$tag" >> "$GITHUB_OUTPUT"
+        if [[ "$tag" == *-* ]]; then
+          echo "prerelease=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "prerelease=false" >> "$GITHUB_OUTPUT"
+        fi
 
     - name: Install .NET
       uses: actions/setup-dotnet@v6
@@ -209,4 +216,5 @@ jobs:
       uses: softprops/action-gh-release@v3
       with:
         generate_release_notes: true
-        make_latest: ${{ steps.version.outputs.major == '17' && 'false' || 'legacy' }}
+        prerelease: ${{ steps.version.outputs.prerelease == 'true' }}
+        make_latest: ${{ (steps.version.outputs.major == '17' || steps.version.outputs.prerelease == 'true') && 'false' || 'legacy' }}
