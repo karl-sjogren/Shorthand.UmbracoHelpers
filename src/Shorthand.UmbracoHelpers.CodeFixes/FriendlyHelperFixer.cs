@@ -76,7 +76,7 @@ internal static class FriendlyHelperFixer {
                     continue;
                 }
 
-                plan = new TypePlan(call.TypeDeclaration, typeSymbol);
+                plan = new TypePlan(call.TypeDeclaration, typeSymbol, semanticModel, cancellationToken);
                 plans.Add(call.TypeDeclaration, plan);
                 orderedPlans.Add(plan);
             }
@@ -191,7 +191,7 @@ internal static class FriendlyHelperFixer {
         var primaryParameters = injected.Where(helper => helper.Kind == InjectionKind.PrimaryConstructorParameter).ToList();
         if(primaryParameters.Count > 0 && plan.Declaration.ParameterList is { } parameterList) {
             editor.ReplaceNode(parameterList, (current, _) =>
-                ((ParameterListSyntax)current).AddParameters(primaryParameters.Select(CreateParameter).ToArray()));
+                InsertParameters((ParameterListSyntax)current, plan.ParameterInsertIndex, primaryParameters));
         }
 
         var fields = injected.Where(helper => helper.FieldName is not null).ToList();
@@ -199,26 +199,28 @@ internal static class FriendlyHelperFixer {
             return;
         }
 
-        var newMembers = fields.Select(helper => (SyntaxNode)CreateField(helper)).ToList();
-
         var constructorHelpers = fields.Where(helper => helper.Kind == InjectionKind.ConstructorParameter).ToList();
         if(constructorHelpers.Count > 0 && plan.Constructor is { } constructor) {
-            editor.ReplaceNode(constructor, (current, _) => AddToConstructor((ConstructorDeclarationSyntax)current, constructorHelpers));
+            editor.ReplaceNode(constructor, (current, _) =>
+                AddToConstructor((ConstructorDeclarationSyntax)current, plan, constructorHelpers));
         }
 
+        // A new constructor goes after the last field. Insert it before the fields, since the field
+        // index is never greater and would otherwise be shifted by the fields inserted ahead of it.
         var newConstructorHelpers = fields.Where(helper => helper.Kind == InjectionKind.NewConstructor).ToList();
         if(newConstructorHelpers.Count > 0) {
-            newMembers.Add(CreateConstructor(plan, newConstructorHelpers));
+            editor.InsertMembers(plan.Declaration, plan.ConstructorInsertIndex, [CreateConstructor(plan, newConstructorHelpers)]);
         }
 
-        var insertIndex = 0;
-        for(var i = 0; i < plan.Declaration.Members.Count; i++) {
-            if(plan.Declaration.Members[i] is FieldDeclarationSyntax) {
-                insertIndex = i + 1;
-            }
-        }
+        editor.InsertMembers(plan.Declaration, plan.FieldInsertIndex, fields.Select(helper => (SyntaxNode)CreateField(helper)));
+    }
 
-        editor.InsertMembers(plan.Declaration, insertIndex, newMembers);
+    private static ParameterListSyntax InsertParameters(ParameterListSyntax parameterList, int index, List<HelperPlan> helpers) {
+        var parameters = parameterList.Parameters.InsertRange(
+            Math.Min(index, parameterList.Parameters.Count),
+            helpers.Select(CreateParameter));
+
+        return parameterList.WithParameters(parameters).WithAdditionalAnnotations(Formatter.Annotation);
     }
 
     private static ExpressionSyntax RewriteCall(InvocationExpressionSyntax invocation, CallForm form, string accessName) {
@@ -275,18 +277,22 @@ internal static class FriendlyHelperFixer {
             .WithAdditionalAnnotations(Formatter.Annotation);
     }
 
-    private static ConstructorDeclarationSyntax AddToConstructor(ConstructorDeclarationSyntax constructor, List<HelperPlan> helpers) {
-        var newParameters = helpers.Where(helper => !helper.ReusesConstructorParameter).Select(CreateParameter).ToArray();
-        if(newParameters.Length > 0) {
-            constructor = constructor.AddParameterListParameters(newParameters);
+    private static ConstructorDeclarationSyntax AddToConstructor(ConstructorDeclarationSyntax constructor, TypePlan plan, List<HelperPlan> helpers) {
+        var newParameters = helpers.Where(helper => !helper.ReusesConstructorParameter).ToList();
+        if(newParameters.Count > 0) {
+            constructor = constructor.WithParameterList(InsertParameters(constructor.ParameterList, plan.ParameterInsertIndex, newParameters));
         }
 
         var assignments = helpers.Select(CreateAssignment).ToList();
         BlockSyntax body;
         if(constructor.Body is { } existingBody) {
-            body = existingBody.WithStatements(existingBody.Statements.InsertRange(0, assignments));
+            var index = Math.Min(plan.StatementInsertIndex, existingBody.Statements.Count);
+            body = existingBody.WithStatements(existingBody.Statements.InsertRange(index, assignments));
         } else if(constructor.ExpressionBody is { } expressionBody) {
-            body = Block(assignments.Append(ExpressionStatement(expressionBody.Expression)));
+            // The expression body is treated as a single statement when the insert index is computed.
+            List<StatementSyntax> statements = [ExpressionStatement(expressionBody.Expression)];
+            statements.InsertRange(Math.Min(plan.StatementInsertIndex, 1), assignments);
+            body = Block(statements);
             constructor = constructor
                 .WithExpressionBody(null)
                 .WithSemicolonToken(default);
@@ -367,7 +373,7 @@ internal static class FriendlyHelperFixer {
         private readonly IMethodSymbol? _constructorSymbol;
         private readonly bool _canInject;
 
-        public TypePlan(TypeDeclarationSyntax declaration, INamedTypeSymbol symbol) {
+        public TypePlan(TypeDeclarationSyntax declaration, INamedTypeSymbol symbol, SemanticModel semanticModel, CancellationToken cancellationToken) {
             Declaration = declaration;
             Symbol = symbol;
 
@@ -404,11 +410,28 @@ internal static class FriendlyHelperFixer {
                 1 => Constructor is not null,
                 _ => false,
             };
+
+            var constructorParameters = (_primaryConstructor ?? _constructorSymbol)?.Parameters ?? [];
+            ParameterInsertIndex = GetParameterInsertIndex(constructorParameters);
+            (FieldInsertIndex, ConstructorInsertIndex) = GetFieldInsertIndexes(declaration, semanticModel, cancellationToken);
+            StatementInsertIndex = Constructor is null ? 0 : GetStatementInsertIndex(Constructor, semanticModel, cancellationToken);
         }
 
         public TypeDeclarationSyntax Declaration { get; }
         public INamedTypeSymbol Symbol { get; }
         public ConstructorDeclarationSyntax? Constructor { get; }
+
+        /// <summary>Where new parameters go in the primary or explicit constructor's parameter list.</summary>
+        public int ParameterInsertIndex { get; }
+
+        /// <summary>Where new fields go among the type's members.</summary>
+        public int FieldInsertIndex { get; }
+
+        /// <summary>Where a new constructor goes among the type's members (after the last field).</summary>
+        public int ConstructorInsertIndex { get; }
+
+        /// <summary>Where new assignments go among the explicit constructor's statements.</summary>
+        public int StatementInsertIndex { get; }
         public List<CallSite> Calls { get; } = [];
         public Dictionary<INamedTypeSymbol, HelperPlan> Helpers { get; } = new(SymbolEqualityComparer.Default);
 
@@ -489,6 +512,106 @@ internal static class FriendlyHelperFixer {
 
         private static bool IsHelper(ITypeSymbol type, INamedTypeSymbol helperType) {
             return SymbolEqualityComparer.Default.Equals(type.WithNullableAnnotation(NullableAnnotation.NotAnnotated), helperType);
+        }
+
+        /// <summary>
+        /// New parameters are grouped after existing friendly helpers, otherwise placed before any logger,
+        /// otherwise appended (but never after optional or <c>params</c> parameters).
+        /// </summary>
+        private static int GetParameterInsertIndex(ImmutableArray<IParameterSymbol> parameters) {
+            var types = parameters.Select(parameter => (ITypeSymbol?)parameter.Type).ToList();
+            var end = parameters.Length;
+            for(var i = 0; i < parameters.Length; i++) {
+                if(parameters[i].IsOptional || parameters[i].IsParams) {
+                    end = i;
+                    break;
+                }
+            }
+
+            return GetInsertIndex(types, end);
+        }
+
+        /// <summary>
+        /// New fields follow the same rule as parameters, falling back to after the last field.
+        /// </summary>
+        private static (int FieldIndex, int ConstructorIndex) GetFieldInsertIndexes(
+                TypeDeclarationSyntax declaration,
+                SemanticModel semanticModel,
+                CancellationToken cancellationToken) {
+            var types = new List<ITypeSymbol?>();
+            var memberIndexes = new List<int>();
+            for(var i = 0; i < declaration.Members.Count; i++) {
+                if(declaration.Members[i] is FieldDeclarationSyntax field) {
+                    types.Add(semanticModel.GetTypeInfo(field.Declaration.Type, cancellationToken).Type);
+                    memberIndexes.Add(i);
+                }
+            }
+
+            var afterLastField = memberIndexes.Count == 0 ? 0 : memberIndexes[memberIndexes.Count - 1] + 1;
+            var index = GetInsertIndex(types, types.Count);
+            var fieldIndex = index < memberIndexes.Count ? memberIndexes[index] : afterLastField;
+            return (fieldIndex, afterLastField);
+        }
+
+        /// <summary>
+        /// New assignments follow the same rule as parameters, based on the assigned field's type, falling
+        /// back to after the last assignment from a constructor parameter, or first in the body.
+        /// </summary>
+        private static int GetStatementInsertIndex(
+                ConstructorDeclarationSyntax constructor,
+                SemanticModel semanticModel,
+                CancellationToken cancellationToken) {
+            IEnumerable<ExpressionSyntax?> expressions = constructor switch {
+                { Body: { } body } => body.Statements.Select(statement => (statement as ExpressionStatementSyntax)?.Expression),
+                { ExpressionBody: { } expressionBody } => [expressionBody.Expression],
+                _ => [],
+            };
+
+            var types = new List<ITypeSymbol?>();
+            var fallback = 0;
+            foreach(var expression in expressions) {
+                ITypeSymbol? type = null;
+                if(expression is AssignmentExpressionSyntax { RawKind: (int)SyntaxKind.SimpleAssignmentExpression } assignment) {
+                    type = semanticModel.GetTypeInfo(assignment.Left, cancellationToken).Type;
+
+                    var value = assignment.Right is BinaryExpressionSyntax { RawKind: (int)SyntaxKind.CoalesceExpression } coalesce
+                        ? coalesce.Left
+                        : assignment.Right;
+                    if(semanticModel.GetSymbolInfo(value, cancellationToken).Symbol is IParameterSymbol) {
+                        fallback = types.Count + 1;
+                    }
+                }
+
+                types.Add(type);
+            }
+
+            var index = GetInsertIndex(types, types.Count);
+            return index == types.Count && !types.Any(IsFriendlyHelper) ? fallback : index;
+        }
+
+        /// <summary>
+        /// Returns the index after the last friendly helper, otherwise the index of the first logger,
+        /// otherwise <paramref name="end"/>.
+        /// </summary>
+        private static int GetInsertIndex(List<ITypeSymbol?> types, int end) {
+            var lastHelper = types.FindLastIndex(IsFriendlyHelper);
+            if(lastHelper >= 0) {
+                return lastHelper + 1;
+            }
+
+            var firstLogger = types.FindIndex(IsLogger);
+            return firstLogger >= 0 ? Math.Min(firstLogger, end) : end;
+        }
+
+        private static bool IsFriendlyHelper(ITypeSymbol? type) {
+            return type is INamedTypeSymbol { TypeKind: TypeKind.Interface } named &&
+                named.ContainingNamespace.ToDisplayString() == FriendlyHelperMappings.HelperInterfaceNamespace &&
+                FriendlyHelperMappings.ExtensionToHelper.ContainsValue(named.Name);
+        }
+
+        private static bool IsLogger(ITypeSymbol? type) {
+            return type is INamedTypeSymbol { Name: "ILogger" or "ILoggerFactory" } named &&
+                named.ContainingNamespace.ToDisplayString() == "Microsoft.Extensions.Logging";
         }
     }
 }

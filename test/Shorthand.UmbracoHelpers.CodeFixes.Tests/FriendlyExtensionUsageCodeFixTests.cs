@@ -41,6 +41,49 @@ public class FriendlyExtensionUsageCodeFixTests {
     }
 
     [Fact]
+    public async Task AddsNewInstancesGroupedWithPreviousAsync() {
+        const string source = """
+            using Shorthand.UmbracoHelpers;
+            using Umbraco.Cms.Core.Models.PublishedContent;
+            using Umbraco.Extensions;
+
+            public class Probe {
+                private readonly IFriendlyPublishedContentHelper _helper;
+                private readonly string _someString;
+
+                public Probe(IFriendlyPublishedContentHelper helper, string someString) {
+                    _helper = helper;
+                    _someString = someString;
+                }
+
+                public bool Use(IPublishedElement element) => {|SUH0001:element.IsVisible()|};
+            }
+            """;
+
+        const string fixedSource = """
+            using Shorthand.UmbracoHelpers;
+            using Umbraco.Cms.Core.Models.PublishedContent;
+            using Umbraco.Extensions;
+
+            public class Probe {
+                private readonly IFriendlyPublishedContentHelper _helper;
+                private readonly IFriendlyPublishedElementHelper _friendlyPublishedElementHelper;
+                private readonly string _someString;
+
+                public Probe(IFriendlyPublishedContentHelper helper, IFriendlyPublishedElementHelper friendlyPublishedElementHelper, string someString) {
+                    _helper = helper;
+                    _friendlyPublishedElementHelper = friendlyPublishedElementHelper;
+                    _someString = someString;
+                }
+
+                public bool Use(IPublishedElement element) => _friendlyPublishedElementHelper.IsVisible(element);
+            }
+            """;
+
+        await VerifyCodeFixAsync(source, fixedSource);
+    }
+
+    [Fact]
     public async Task UsesExistingPropertyAndPrimaryConstructorParameterAsync() {
         const string source = """
             using Shorthand.UmbracoHelpers;
@@ -98,7 +141,7 @@ public class FriendlyExtensionUsageCodeFixTests {
     }
 
     [Fact]
-    public async Task AddsParameterAndFieldToExistingConstructorAsync() {
+    public async Task AddsParameterAndFieldToExistingConstructorAndAssignsFieldInCorrectOrderAsync() {
         const string source = """
             using Umbraco.Cms.Core.Models.PublishedContent;
             using Umbraco.Extensions;
@@ -126,13 +169,85 @@ public class FriendlyExtensionUsageCodeFixTests {
                 private readonly IFriendlyPublishedContentHelper _friendlyPublishedContentHelper;
 
                 public Probe(string name, IFriendlyPublishedContentHelper friendlyPublishedContentHelper) {
-                    _friendlyPublishedContentHelper = friendlyPublishedContentHelper;
                     _name = name;
+                    _friendlyPublishedContentHelper = friendlyPublishedContentHelper;
                 }
 
                 public string Use(IPublishedContent content) {
                     return _name + _friendlyPublishedContentHelper.Url(content);
                 }
+            }
+            """;
+
+        await VerifyCodeFixAsync(source, fixedSource);
+    }
+
+    [Fact]
+    public async Task AddsParameterAndFieldToExistingConstructorButNeverAfterILoggerAsync() {
+        const string source = """
+            using Microsoft.Extensions.Logging;
+            using Umbraco.Cms.Core.Models.PublishedContent;
+            using Umbraco.Extensions;
+
+            public class Probe {
+                private readonly string _name;
+                private readonly ILogger<Probe> _logger;
+
+                public Probe(string name, ILogger<Probe> logger) {
+                    _name = name;
+                    _logger = logger;
+                }
+
+                public string Use(IPublishedContent content) {
+                    return _name + {|SUH0001:content.Url()|};
+                }
+            }
+            """;
+
+        const string fixedSource = """
+            using Microsoft.Extensions.Logging;
+            using Shorthand.UmbracoHelpers;
+            using Umbraco.Cms.Core.Models.PublishedContent;
+            using Umbraco.Extensions;
+
+            public class Probe {
+                private readonly string _name;
+                private readonly IFriendlyPublishedContentHelper _friendlyPublishedContentHelper;
+                private readonly ILogger<Probe> _logger;
+
+                public Probe(string name, IFriendlyPublishedContentHelper friendlyPublishedContentHelper, ILogger<Probe> logger) {
+                    _name = name;
+                    _friendlyPublishedContentHelper = friendlyPublishedContentHelper;
+                    _logger = logger;
+                }
+
+                public string Use(IPublishedContent content) {
+                    return _name + _friendlyPublishedContentHelper.Url(content);
+                }
+            }
+            """;
+
+        await VerifyCodeFixAsync(source, fixedSource);
+    }
+
+    [Fact]
+    public async Task AddsParameterBeforeOptionalParametersAsync() {
+        const string source = """
+            using Umbraco.Cms.Core.Models.PublishedContent;
+            using Umbraco.Extensions;
+
+            public class Probe(string name, int count = 0) {
+                public string Use(IPublishedContent content) => name + count + {|SUH0001:content.Url()|};
+            }
+            """;
+
+        const string fixedSource = """
+            using Shorthand.UmbracoHelpers;
+            using Umbraco.Cms.Core.Models.PublishedContent;
+            using Umbraco.Extensions;
+
+            public class Probe(string name, IFriendlyPublishedContentHelper friendlyPublishedContentHelper, int count = 0) {
+                public string Use(IPublishedContent content) => name + count + friendlyPublishedContentHelper.Url(content);
             }
             """;
 

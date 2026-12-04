@@ -9,7 +9,7 @@ candidate:
 | -------------- | ----------- | ---- |
 | 17.x           | 17.x        | 10   |
 | 18.x           | 18.x        | 10   |
-| 19.0.0-rc1     | 19.0.0-rc1  | 11   |
+| 19.0.0-rc3     | 19.0.0-rc3  | 11   |
 
 ## What is included
 
@@ -79,7 +79,7 @@ public class ArticleService(IFriendlyPublishedContentHelper contentHelper)
 The helper methods correspond to Umbraco's friendly extension methods; their
 interfaces document the underlying Umbraco API with `inheritdoc` references.
 The 19 preview omits `SearchChildren` and `SearchDescendants`, which are not
-present in Umbraco 19.0.0-rc1.
+present in Umbraco 19.0.0-rc3.
 
 ## Analyzer and code fix
 
@@ -148,7 +148,7 @@ dotnet pack src\Shorthand.UmbracoHelpers\Shorthand.UmbracoHelpers.csproj --no-re
 Replace `17` with `18` or `19` for the other variants. Don't run variants
 concurrently in the same checkout: their intermediate output is shared.
 The package dependency ranges are `[17.0.0, 18.0.0)`,
-`[18.0.0, 19.0.0)` and, for the 19 preview, `[19.0.0-rc1, 19.0.0)`.
+`[18.0.0, 19.0.0)` and, for the 19 preview, `[19.0.0-rc3, 19.0.0)`.
 
 ## Releasing
 
