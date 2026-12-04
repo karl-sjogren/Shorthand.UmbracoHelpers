@@ -28,6 +28,25 @@
   <ItemGroup>
     <None Update="UMBRACO-LICENSE.txt" Pack="true" PackagePath="\" CopyToPublishDirectory="PreserveNewest" />
     <None Update="buildTransitive\Shorthand.UmbracoHelpers.targets" Pack="true" PackagePath="buildTransitive\Shorthand.UmbracoHelpers.targets" />
-    <None Update="buildTransitive\BannedSymbols.Shorthand.UmbracoHelpers.txt" Pack="true" PackagePath="buildTransitive\BannedSymbols.Shorthand.UmbracoHelpers.txt" />
   </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Shorthand.UmbracoHelpers.Analyzers\Shorthand.UmbracoHelpers.Analyzers.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <ProjectReference Include="..\Shorthand.UmbracoHelpers.CodeFixes\Shorthand.UmbracoHelpers.CodeFixes.csproj" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_AddAnalyzersToPackage</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+
+  <Target Name="_AddAnalyzersToPackage">
+    <MSBuild Projects="..\Shorthand.UmbracoHelpers.Analyzers\Shorthand.UmbracoHelpers.Analyzers.csproj;..\Shorthand.UmbracoHelpers.CodeFixes\Shorthand.UmbracoHelpers.CodeFixes.csproj"
+             Targets="GetTargetPath"
+             Properties="Configuration=$(Configuration)">
+      <Output TaskParameter="TargetOutputs" ItemName="_AnalyzerAssembly" />
+    </MSBuild>
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(_AnalyzerAssembly)" PackagePath="analyzers/dotnet/cs" />
+    </ItemGroup>
+  </Target>
 </Project>
