@@ -71,7 +71,7 @@ public class AnalyzerBuildTests {
             var expectedRange = _umbracoMajor switch {
                 "17" => "[17.0.0, 18.0.0)",
                 "18" => "[18.0.0, 19.0.0)",
-                _ => "[19.0.0-rc1, 19.0.0)",
+                _ => "[19.0.0-rc3, 19.0.0)",
             };
             ((string?)dependency.Attribute("version")).ShouldBe(expectedRange);
 
