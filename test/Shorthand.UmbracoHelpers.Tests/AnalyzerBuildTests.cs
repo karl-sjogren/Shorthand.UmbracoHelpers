@@ -93,13 +93,13 @@ public class AnalyzerBuildTests {
             var expectedRange = _umbracoMajor switch {
                 "17" => "[17.0.0, 18.0.0)",
                 "18" => "[18.0.0, 19.0.0)",
-                _ => "[19.0.0-rc3, 19.0.0)",
+                _ => "[19.0.0, 20.0.0)",
             };
             ((string?)dependency.Attribute("version")).ShouldBe(expectedRange);
 
             // A consumer on the matching Umbraco major restores and builds, and the analyzer
             // from the package reports SUH0001 (as a warning, see RestoreConsumerAsync).
-            var matchingVersion = _umbracoMajor == "19" ? "19.0.0-rc3" : $"{_umbracoMajor}.0.0";
+            var matchingVersion = $"{_umbracoMajor}.0.0";
             var matching = await RestoreConsumerAsync(outputDirectory, packageVersion, matchingVersion, targetFramework);
 
             matching.ExitCode.ShouldBe(0, matching.Output);
