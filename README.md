@@ -2,14 +2,13 @@
 
 Shorthand.UmbracoHelpers provides dependency-injection-friendly wrappers around
 Umbraco's friendly extension methods. Separate package major versions support
-Umbraco CMS 17 and 18, with an experimental build for the Umbraco 19 release
-candidate:
+Umbraco CMS 17, 18 and 19:
 
 | Helper package | Umbraco CMS | .NET |
 | -------------- | ----------- | ---- |
 | 17.x           | 17.x        | 10   |
 | 18.x           | 18.x        | 10   |
-| 19.0.0-rc3     | 19.0.0-rc3  | 11   |
+| 19.x           | 19.x        | 11   |
 
 ## What is included
 
@@ -78,8 +77,8 @@ public class ArticleService(IFriendlyPublishedContentHelper contentHelper)
 
 The helper methods correspond to Umbraco's friendly extension methods; their
 interfaces document the underlying Umbraco API with `inheritdoc` references.
-The 19 preview omits `SearchChildren` and `SearchDescendants`, which are not
-present in Umbraco 19.0.0-rc3.
+The 19 variant omits `SearchChildren` and `SearchDescendants`, which are not
+present in Umbraco 19.
 
 ## Analyzer and code fix
 
@@ -148,7 +147,7 @@ dotnet pack src\Shorthand.UmbracoHelpers\Shorthand.UmbracoHelpers.csproj --no-re
 Replace `17` with `18` or `19` for the other variants. Don't run variants
 concurrently in the same checkout: their intermediate output is shared.
 The package dependency ranges are `[17.0.0, 18.0.0)`,
-`[18.0.0, 19.0.0)` and, for the 19 preview, `[19.0.0-rc3, 19.0.0)`.
+`[18.0.0, 19.0.0)` and `[19.0.0, 20.0.0)`.
 
 ## Releasing
 
@@ -159,10 +158,6 @@ configured version and point to a commit on `main`. CI tests all variants and
 publishes only the tagged package, then creates the GitHub release. Protect
 release tags and configure NuGet trusted publishing for the tag-triggered
 workflow. Package versions cannot be reused.
-
-For the 19 stable release, first verify its APIs and behavior, update the
-dependency range to `[19.0.0, 20.0.0)` and the package version to `19.0.0`,
-and enable 19.x tags in the release workflow.
 
 A separate support branch is not needed while the variants remain manageable
 in shared source; reconsider one if their APIs diverge substantially.
